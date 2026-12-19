@@ -1,0 +1,138 @@
+from pathlib import Path
+
+html = r'''<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050207">
+<title>3D Aşk Kalbi</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050207}
+  body{display:grid;place-items:center;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+  canvas{display:block;width:100vw;height:100dvh;touch-action:manipulation}
+  .hint{position:fixed;bottom:max(12px,env(safe-area-inset-bottom));left:0;right:0;text-align:center;
+    color:rgba(255,220,240,.48);font-size:11px;letter-spacing:.12em;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="Dünya dillerinde seni seviyorum yazılarından oluşan dönen pembe 3D kalp"></canvas>
+<div class="hint">♡  MADE WITH LOVE  ♡</div>
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById("scene");
+  const ctx = canvas.getContext("2d", { alpha:false });
+  const phrases = [
+    "I love you","Te amo","Je t'aime","Ti amo","Ich liebe dich","Eu te amo",
+    "Amo te","Σ' αγαπώ","Я тебя люблю","愛してる","사랑해요","我爱你",
+    "أحبك","אני אוהב אותך","मैं तुमसे प्यार करता हूँ","ฉันรักคุณ",
+    "Ik hou van jou","Jag älskar dig","Kocham cię","Səni sevirəm",
+    "Nakupenda","Rakastan sinua","Te iubesc","Szeretlek","Ég elska þig",
+    "Is breá liom thú","Я тебе кохаю","Anh yêu em","Seni seviyorum"
+  ];
+  const rand=(a,b)=>a+Math.random()*(b-a);
+  let W=0,H=0,dpr=1,particles=[],stars=[],start=performance.now();
+
+  function insideHeart(x,y){
+    // Classic implicit heart; x/y normalized to roughly [-1,1].
+    const a=x*x+y*y-1;
+    return a*a*a-x*x*y*y*y <= 0;
+  }
+  function makeParticles(){
+    particles=[];
+    // Fill the heart with small text particles, keeping the silhouette dense.
+    let tries=0;
+    while(particles.length<760 && tries<16000){
+      tries++;
+      const x=rand(-1.04,1.04), y=rand(-1.02,1.02);
+      if(!insideHeart(x,y)) continue;
+      const phrase=phrases[Math.floor(Math.random()*phrases.length)];
+      particles.push({
+        x:x*0.88, y:-y*0.88, z:rand(-.22,.22),
+        text:phrase, size:rand(7.2,11.8), phase:rand(0,Math.PI*2),
+        rim:Math.random()<.12
+      });
+    }
+    stars=Array.from({length:115},()=>({
+      x:rand(-.95,.95),y:rand(-.95,.95),z:rand(-1.2,1.2),
+      size:rand(.7,2.1),phase:rand(0,Math.PI*2),speed:rand(.7,2.2)
+    }));
+  }
+  function resize(){
+    dpr=Math.min(devicePixelRatio||1,2);
+    W=innerWidth;H=innerHeight;
+    canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    makeParticles();
+  }
+  addEventListener("resize",resize,{passive:true});
+  resize();
+
+  function draw(now){
+    const elapsed=(now-start)/1000;
+    ctx.fillStyle="#030205";ctx.fillRect(0,0,W,H);
+    const scale=Math.min(W*.43,H*.34);
+    const cx=W/2,cy=H*.47;
+    const angle=elapsed*.48;
+    const ca=Math.cos(angle),sa=Math.sin(angle);
+    const sorted=[];
+    for(const p of particles){
+      const x=p.x*ca+p.z*sa;
+      const z=-p.x*sa+p.z*ca;
+      const perspective=3.5/(3.5-z*.55);
+      sorted.push({p,x:cx+x*scale*perspective,y:cy+p.y*scale*perspective,z,perspective});
+    }
+    sorted.sort((a,b)=>a.z-b.z);
+
+    // Soft pink halo behind the heart.
+    const halo=ctx.createRadialGradient(cx,cy,scale*.08,cx,cy,scale*1.25);
+    halo.addColorStop(0,"rgba(255,65,165,.12)");
+    halo.addColorStop(.55,"rgba(255,35,135,.055)");
+    halo.addColorStop(1,"rgba(0,0,0,0)");
+    ctx.fillStyle=halo;ctx.fillRect(0,0,W,H);
+
+    ctx.textAlign="center";ctx.textBaseline="middle";
+    for(const item of sorted){
+      const {p,x,y,z,perspective}=item;
+      const front=Math.max(.12,Math.min(1,(z+1.15)/2.3));
+      const pulse=.88+.12*Math.sin(elapsed*2.1+p.phase);
+      const alpha=(.43+.53*front)*pulse;
+      const size=Math.max(5.2,p.size*perspective*(W/390)*.76);
+      ctx.font=`${p.rim?"600":"500"} ${size}px system-ui, sans-serif`;
+      ctx.fillStyle=p.rim?`rgba(255,225,246,${alpha})`:`rgba(255,${Math.round(145+front*65)},${Math.round(205+front*42)},${alpha})`;
+      ctx.shadowColor="rgba(255,80,180,.75)";
+      ctx.shadowBlur=p.rim?7:3.5;
+      ctx.fillText(p.text,x,y);
+    }
+    ctx.shadowBlur=0;
+
+    // Tiny twinkling stars around and over the heart.
+    for(const s of stars){
+      const twinkle=Math.pow((1+Math.sin(elapsed*s.speed+s.phase))/2,5);
+      if(twinkle<.12) continue;
+      const x=cx+s.x*scale*1.45,y=cy+s.y*scale*1.35;
+      const r=s.size*(.6+twinkle*1.7);
+      ctx.globalAlpha=.18+twinkle*.82;
+      ctx.fillStyle="#fff0fa";
+      ctx.shadowColor="#ffb4df";ctx.shadowBlur=10*twinkle;
+      ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+      if(twinkle>.65){
+        ctx.strokeStyle="rgba(255,235,248,.8)";ctx.lineWidth=1;
+        ctx.beginPath();ctx.moveTo(x-r*3,y);ctx.lineTo(x+r*3,y);
+        ctx.moveTo(x,y-r*3);ctx.lineTo(x,y+r*3);ctx.stroke();
+      }
+    }
+    ctx.globalAlpha=1;ctx.shadowBlur=0;
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>'''
+
+path = Path("/mnt/data/index.html")
+path.write_text(html, encoding="utf-8")
+print(f"Dosya hazır: {path} ({path.stat().st_size:,} bayt)")
